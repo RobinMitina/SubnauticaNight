@@ -19,6 +19,6 @@ public sealed class Plugin : BaseUnityPlugin
         var harmony = new Harmony(PluginInfo.PLUGIN_GUID);
         harmony.PatchAll(typeof(Plugin).Assembly);
 
-        Logger.LogInfo($"{PluginInfo.PLUGIN_NAME} loaded.");
+        Logger.LogInfo($"{PluginInfo.PLUGIN_NAME} loaded. Log file: {Paths.BepInExRootPath}/LogOutput.log");
     }
 }
