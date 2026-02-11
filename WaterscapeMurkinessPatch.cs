@@ -6,64 +6,14 @@ using UnityEngine;
 namespace SubnauticaNight
 {
     /// <summary>
-    /// Делает воду глобально более мутной, переопределяя
-    /// WaterscapeVolume.Settings.GetExtinctionAndScatteringCoefficients().
+    /// Makes water globally murkier by patching WaterscapeVolume.Settings.GetExtinctionAndScatteringCoefficients.
+    /// Murkiness is always set to maximum (200).
     /// </summary>
     [HarmonyPatch]
     internal static class WaterscapeMurkinessPatch
     {
-        // Мутность растёт каждые IntervalSeconds на Step до MaxMurkiness (0 = ясно, 200 = макс).
+        // Murkiness (0 = clear, 200 = max). Always use max.
         private const float MaxMurkiness = 200f;
-        private const float IntervalSeconds = 10f;
-        private const float Step = 20f;
-
-        private static float _currentMurkiness;
-        private static float _lastIncreaseTime = float.MinValue;
-
-        /// <summary>
-        /// Обновляет таймер мутности по реальному времени: каждые 10 сек увеличивает уровень. Лог — только при изменении.
-        /// При изменении вызывает Rebuild воды, чтобы игра пересчитала коэффициенты.
-        /// </summary>
-        internal static void TickMurkinessTimer()
-        {
-            float now = Time.unscaledTime;
-            if (now - _lastIncreaseTime >= IntervalSeconds)
-            {
-                _lastIncreaseTime = now;
-                _currentMurkiness = Mathf.Min(MaxMurkiness, _currentMurkiness + Step);
-                Plugin.Logger.LogInfo($"[SubnauticaNight] Water murkiness changed: {_currentMurkiness:F0}/200");
-                RebuildWaterVolumes();
-            }
-        }
-
-        /// <summary>
-        /// Заставляет игру пересчитать воду (как при смене настроек в ExtraOptions), чтобы применилась новая мутность.
-        /// </summary>
-        private static void RebuildWaterVolumes()
-        {
-            try
-            {
-                var managerType = AccessTools.TypeByName("WaterBiomeManager");
-                if (managerType == null) return;
-
-                var findMethod = typeof(UnityEngine.Object).GetMethod("FindObjectsOfType", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Type) }, null)
-                    ?? typeof(UnityEngine.Object).GetMethod("FindObjectsOfTypeAll", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Type) }, null);
-                if (findMethod == null) return;
-
-                var objects = (UnityEngine.Object[])findMethod.Invoke(null, new object[] { managerType });
-                var rebuildMethod = AccessTools.Method(managerType, "Rebuild");
-                if (rebuildMethod == null || objects == null) return;
-
-                foreach (var obj in objects)
-                {
-                    if (obj != null) rebuildMethod.Invoke(obj, null);
-                }
-            }
-            catch (Exception e)
-            {
-                Plugin.Logger.LogDebug($"[SubnauticaNight] RebuildWaterVolumes: {e.Message}");
-            }
-        }
 
         [HarmonyTargetMethod]
         private static MethodBase? TargetMethod()
@@ -126,7 +76,7 @@ namespace SubnauticaNight
                 // mv = m * 180 + 10
                 // d = murkiness / mv
                 // result = (absorption + scattering * 1) * d  (в Vector4, w = scattering * d)
-                var slider01 = Mathf.Clamp(_currentMurkiness / 200.0f, 0.0f, 1.0f);
+                var slider01 = Mathf.Clamp(MaxMurkiness / 200.0f, 0.0f, 1.0f);
                 var m = 1.0f - slider01;
                 var mv = m * 180.0f + 10.0f;
                 float d = murkiness / mv;
@@ -137,7 +87,7 @@ namespace SubnauticaNight
                 if (!_loggedFirstSuccess)
                 {
                     _loggedFirstSuccess = true;
-                    Plugin.Logger.LogInfo($"[SubnauticaNight] Water murkiness applied once (level={_currentMurkiness:F0}/200).");
+                    Plugin.Logger.LogInfo($"[SubnauticaNight] Water murkiness applied (max).");
                 }
 
                 return false; // пропускаем оригинальный метод
