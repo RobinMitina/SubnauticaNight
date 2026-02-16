@@ -1,5 +1,6 @@
 using System;
 using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
@@ -13,10 +14,20 @@ public sealed class Plugin : BaseUnityPlugin
 {
     internal static new ManualLogSource Logger { get; private set; } = null!;
 
+    private ConfigEntry<float>? _murkinessDisplay;
+
     private void Awake()
     {
         Logger = base.Logger;
         Logger.LogInfo($"Loading {PluginInfo.PLUGIN_NAME} v{PluginInfo.PLUGIN_VERSION}");
+
+        _murkinessDisplay = Config.Bind(
+            "Display",
+            "CurrentMurkiness",
+            0f,
+            new ConfigDescription(
+                "Текущая мутность воды (0–200). Обновляется автоматически каждые 10 сек. Отображается в настройках (F5 — Configuration Manager).",
+                new AcceptableValueRange<float>(MurkinessState.MinMurkiness, MurkinessState.MaxMurkiness)));
 
         var harmony = new Harmony(PluginInfo.PLUGIN_GUID);
         harmony.PatchAll(typeof(Plugin).Assembly);
@@ -30,7 +41,14 @@ public sealed class Plugin : BaseUnityPlugin
     {
         if (scene.name != "Main") return;
 
-        Logger.LogInfo("Game world loaded! Applying max water murkiness to all biomes...");
+        MurkinessState.Reset();
+        if (_murkinessDisplay != null)
+            MurkinessState.SetDisplayConfig(_murkinessDisplay);
+
+        var go = new GameObject("SubnauticaNight_MurkinessUpdater");
+        go.AddComponent<MurkinessUpdater>();
+        DontDestroyOnLoad(go);
+        Logger.LogInfo("Game world loaded! Applying water murkiness (gradual 0→200, step 10s)...");
         ApplyMaxMurkinessToAllBiomes();
     }
 
@@ -49,23 +67,37 @@ public sealed class Plugin : BaseUnityPlugin
                 return;
             }
 
-            var mainProp = AccessTools.Property(managerType, "main");
-            if (mainProp == null)
+            object? manager = null;
+            foreach (var name in new[] { "main", "Main", "instance", "Instance" })
             {
-                Logger.LogWarning("[SubnauticaNight] WaterBiomeManager.main not found.");
-                return;
+                var field = AccessTools.Field(managerType, name);
+                if (field != null)
+                {
+                    manager = field.GetValue(null);
+                    if (manager != null) break;
+                }
+                var prop = AccessTools.Property(managerType, name);
+                if (prop != null)
+                {
+                    manager = prop.GetValue(null);
+                    if (manager != null) break;
+                }
             }
-
-            var manager = mainProp.GetValue(null);
             if (manager == null)
             {
-                Logger.LogWarning("[SubnauticaNight] WaterBiomeManager.main is null (game not ready?).");
+                Logger.LogWarning("[SubnauticaNight] WaterBiomeManager singleton (main/Main/instance/Instance) not found or null.");
                 return;
             }
 
-            var biomeSettingsProp = AccessTools.Property(managerType, "biomeSettings");
+            object? biomeSettings = null;
             var biomeSettingsField = AccessTools.Field(managerType, "biomeSettings");
-            var biomeSettings = biomeSettingsProp?.GetValue(manager) ?? biomeSettingsField?.GetValue(manager);
+            if (biomeSettingsField != null)
+                biomeSettings = biomeSettingsField.GetValue(manager);
+            if (biomeSettings == null)
+            {
+                var biomeSettingsProp = AccessTools.Property(managerType, "biomeSettings");
+                biomeSettings = biomeSettingsProp?.GetValue(manager);
+            }
             if (biomeSettings == null)
             {
                 Logger.LogWarning("[SubnauticaNight] biomeSettings not found.");

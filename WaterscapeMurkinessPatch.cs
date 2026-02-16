@@ -7,13 +7,11 @@ namespace SubnauticaNight
 {
     /// <summary>
     /// Makes water globally murkier by patching WaterscapeVolume.Settings.GetExtinctionAndScatteringCoefficients.
-    /// Murkiness is always set to maximum (200).
+    /// Murkiness increases gradually from min to max (step every 10s) via MurkinessState.
     /// </summary>
     [HarmonyPatch]
     internal static class WaterscapeMurkinessPatch
     {
-        // Murkiness (0 = clear, 200 = max). Always use max.
-        private const float MaxMurkiness = 200f;
 
         [HarmonyTargetMethod]
         private static MethodBase? TargetMethod()
@@ -76,7 +74,8 @@ namespace SubnauticaNight
                 // mv = m * 180 + 10
                 // d = murkiness / mv
                 // result = (absorption + scattering * 1) * d  (в Vector4, w = scattering * d)
-                var slider01 = Mathf.Clamp(MaxMurkiness / 200.0f, 0.0f, 1.0f);
+                float currentMurkiness = MurkinessState.CurrentMurkiness;
+                var slider01 = Mathf.Clamp(currentMurkiness / 200.0f, 0.0f, 1.0f);
                 var m = 1.0f - slider01;
                 var mv = m * 180.0f + 10.0f;
                 float d = murkiness / mv;
@@ -87,7 +86,7 @@ namespace SubnauticaNight
                 if (!_loggedFirstSuccess)
                 {
                     _loggedFirstSuccess = true;
-                    Plugin.Logger.LogInfo($"[SubnauticaNight] Water murkiness applied (max).");
+                    Plugin.Logger.LogInfo($"[SubnauticaNight] Water murkiness applied (current: {currentMurkiness:F0}).");
                 }
 
                 return false; // пропускаем оригинальный метод
