@@ -3,6 +3,7 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
+using Nautilus.Handlers;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -26,8 +27,18 @@ public sealed class Plugin : BaseUnityPlugin
             "CurrentMurkiness",
             0f,
             new ConfigDescription(
-                "Текущая мутность воды (0–200). Обновляется автоматически каждые 10 сек. Отображается в настройках (F5 — Configuration Manager).",
+                "Текущая мутность воды (0–200). Обновляется автоматически. Ползунок в настройках игры: Options → Mods → SubnauticaNight.",
                 new AcceptableValueRange<float>(MurkinessState.MinMurkiness, MurkinessState.MaxMurkiness)));
+
+        try
+        {
+            OptionsPanelHandler.RegisterModOptions(new SubnauticaNightModOptions(_murkinessDisplay));
+            Logger.LogInfo("[SubnauticaNight] Registered options in game Settings (Options → Mods).");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning($"[SubnauticaNight] Could not add slider to game Settings (Nautilus may be missing): {ex.Message}");
+        }
 
         var harmony = new Harmony(PluginInfo.PLUGIN_GUID);
         harmony.PatchAll(typeof(Plugin).Assembly);

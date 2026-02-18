@@ -4,7 +4,7 @@ using BepInEx.Configuration;
 namespace SubnauticaNight
 {
     /// <summary>
-    /// Глобальное состояние мутности воды: от минимума до максимума с шагом каждые 10 секунд.
+    /// Глобальное состояние мутности воды: от минимума до максимума с шагом по таймеру (StepIntervalSeconds).
     /// </summary>
     public static class MurkinessState
     {
@@ -15,7 +15,7 @@ namespace SubnauticaNight
         public const float MaxMurkiness = 200f;
 
         /// <summary>Интервал между шагами затемнения (секунды).</summary>
-        public const float StepIntervalSeconds = 10f;
+        public static float StepIntervalSeconds { get; set; } = 1f;
 
         /// <summary>Приращение мутности за один шаг (до достижения максимума).</summary>
         public const float StepAmount = 10f;
@@ -26,6 +26,14 @@ namespace SubnauticaNight
 
         /// <summary>Текущая мутность воды (0..200).</summary>
         public static float CurrentMurkiness => _currentMurkiness;
+
+        /// <summary>Установить текущую мутность (например, при изменении ползунка в настройках).</summary>
+        public static void SetCurrentMurkiness(float value)
+        {
+            _currentMurkiness = Math.Min(MaxMurkiness, Math.Max(MinMurkiness, value));
+            if (_configDisplay != null)
+                _configDisplay.Value = _currentMurkiness;
+        }
 
         /// <summary>Привязать ConfigEntry для отображения текущей мутности в настройках (ползунок).</summary>
         public static void SetDisplayConfig(ConfigEntry<float> entry)
